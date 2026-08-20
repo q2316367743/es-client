@@ -12,6 +12,7 @@ export interface AiProvideOption extends AiModel {
 
 export const useAiProvideStore = defineStore('AiProvideStore', () => {
   const items = ref(new Array<AiProvide>())
+  const ready = ref(false)
 
   const options = computed<Array<SelectOptionGroup>>(() => {
     return items.value.map((item) => ({
@@ -35,8 +36,14 @@ export const useAiProvideStore = defineStore('AiProvideStore', () => {
     return map
   })
 
+  const hasConfigured = computed(() => items.value.some((item) => item.models.length > 0))
+
   const init = async () => {
-    items.value = await listAiProvide()
+    try {
+      items.value = await listAiProvide()
+    } finally {
+      ready.value = true
+    }
   }
 
   init()
@@ -58,8 +65,10 @@ export const useAiProvideStore = defineStore('AiProvideStore', () => {
 
   return {
     items,
+    ready,
     options,
     optionMap,
+    hasConfigured,
     put,
     remove
   }

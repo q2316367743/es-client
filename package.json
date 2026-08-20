@@ -1,6 +1,6 @@
 {
   "name": "es-client",
-  "version": "3.2.3",
+  "version": "3.2.5",
   "description": "Elasticsearch 客户端",
   "type": "module",
   "author": {

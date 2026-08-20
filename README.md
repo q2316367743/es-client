@@ -20,6 +20,7 @@
 <a href="https://github.com/q2316367743/es-client">
 <img src="https://img.shields.io/github/stars/q2316367743/es-client?style=social" alt="GitHub Stars">
 </a>
+
 </p>
 
 <p align="center">
@@ -29,6 +30,9 @@
 <a href="https://chromewebstore.google.com/detail/es-client/pkhmgepniefdigphghbolofjgbnhnhfd">
 <img src="https://img.shields.io/badge/Chrome-v3.1.9-%23ff3847" alt="Chrome 插件">
 </a>
+<a href="https://www.orcarouter.ai/ref/ref_af569f00103b16dd189e">
+<img src="https://img.shields.io/badge/Powered_by-OrcaRouter-2563eb" alt="Powered by OrcaRouter">
+</a>
 </p>
 
 <p align="center">
@@ -37,6 +41,8 @@
 <a href="https://es-client.esion.xyz/docs/app/es-client-open" target="_blank">文档</a> •
 <a href="https://es-client.esion.xyz/feedback/app/es-client-open" target="_blank">反馈</a> 👈
 </p>
+
+
 
 ## 💡 为什么需要 ES-Client？
 

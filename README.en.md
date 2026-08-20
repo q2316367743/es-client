@@ -29,6 +29,9 @@
 <a href="https://chromewebstore.google.com/detail/es-client/pkhmgepniefdigphghbolofjgbnhnhfd">
 <img src="https://img.shields.io/badge/Chrome-v3.1.9-%23ff3847" alt="Chrome Extension">
 </a>
+<a href="https://www.orcarouter.ai/ref/ref_af569f00103b16dd189e">
+<img src="https://img.shields.io/badge/Powered_by-OrcaRouter-2563eb" alt="Powered by OrcaRouter">
+</a>
 </p>
 
 <p align="center">

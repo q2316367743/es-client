@@ -1,5 +1,12 @@
 <template>
-  <div :style="{ height, display: 'flex', flexDirection: 'column' }">
+  <empty-result
+    v-if="aiStore.ready && !aiStore.hasConfigured"
+    title="尚未配置 AI"
+    tip="请先前往设置页填写 OrcaRouter 密钥并添加模型"
+  >
+    <t-button theme="primary" @click="goSetting">去配置</t-button>
+  </empty-result>
+  <div v-else :style="{ height, display: 'flex', flexDirection: 'column' }">
     <!-- 消息列表 -->
     <r-chat-list
       :messages="messages"
@@ -39,10 +46,12 @@
 <script lang="ts" setup>
 import { ChatSender } from '@tdesign-vue-next/chat'
 import { SystemSumIcon } from 'tdesign-icons-vue-next'
+import { useRouter } from 'vue-router'
 import { useBoolState, useChat, type ToolFunction } from '@/hooks'
 import { useAiProvideStore } from '@/store'
 import MessageUtil from '@/utils/model/MessageUtil'
 import LocalNameEnum from '@/enumeration/LocalNameEnum'
+import PageNameEnum from '@/enumeration/PageNameEnum'
 import { getChatRecordItem, saveChatRecordItem } from '@/api'
 import { cloneDeep } from 'es-toolkit'
 
@@ -58,19 +67,29 @@ const props = withDefaults(
   }
 )
 
+const aiStore = useAiProvideStore()
+const router = useRouter()
 const [think, toggleThink] = useBoolState(false)
 
 const inputValue = ref('')
 const modelValue = useLocalStorage(LocalNameEnum.PAGE_CHAT_MODEL, '')
 
-const options = computed(() => useAiProvideStore().options)
+const options = computed(() => aiStore.options)
 
 const { messages, status, init, sendUserMessage, sendSystemMessage, abortChat, destroy } = useChat({
   functions: props.functions
 })
 
+const goSetting = () => {
+  router.push(PageNameEnum.SETTING_AI)
+}
+
 const handleSend = () => {
-  const model = useAiProvideStore().optionMap.get(modelValue.value)
+  if (!aiStore.hasConfigured) {
+    MessageUtil.error('请先配置 AI')
+    return
+  }
+  const model = aiStore.optionMap.get(modelValue.value)
   if (!model) return MessageUtil.error('请选择模型')
   init({
     baseURL: model.baseUrl,

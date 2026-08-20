@@ -8,6 +8,7 @@ import type {
 } from 'openai/resources/chat/completions'
 import type { AIMessageContent, ChatMessagesData } from '@tdesign-vue-next/chat'
 import { toDateString } from '@/utils/lang'
+import type { Ref } from 'vue'
 
 // ==========================================
 //  类型导出
