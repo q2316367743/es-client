@@ -1,0 +1,287 @@
+name: package
+
+on:
+  # 创建/发布 release 时自动打包
+  release:
+    types: [published]
+
+  # 手动触发；留空 tag 时上传到最后一个 release
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: '目标 release tag（留空则使用最后一个 release）'
+        required: false
+        default: ''
+
+permissions:
+  contents: write
+
+concurrency:
+  group: package-${{ github.event.release.tag_name || github.event.inputs.tag || github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  prepare:
+    name: 解析目标 Release
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.resolve.outputs.tag }}
+      version: ${{ steps.resolve.outputs.version }}
+    steps:
+      - name: 解析 tag 与版本号
+        id: resolve
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          EVENT_TAG: ${{ github.event.release.tag_name }}
+          INPUT_TAG: ${{ github.event.inputs.tag }}
+        run: |
+          set -euo pipefail
+
+          TAG="${EVENT_TAG:-${INPUT_TAG:-}}"
+          if [ -z "$TAG" ]; then
+            TAG="$(gh release list --limit 1 --json tagName --jq '.[0].tagName // empty')"
+          fi
+          if [ -z "$TAG" ]; then
+            echo "::error::没有找到可用的 release，请先创建 release 或手动触发时指定 tag"
+            exit 1
+          fi
+          if ! gh release view "$TAG" --json tagName >/dev/null 2>&1; then
+            echo "::error::release $TAG 不存在"
+            exit 1
+          fi
+
+          VERSION="${TAG#v}"
+          if ! [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
+            VERSION="$(gh api "repos/$GH_REPO/contents/package.json?ref=$TAG" \
+              -H 'Accept: application/vnd.github.raw' | jq -r '.version')"
+          fi
+
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "目标 release: $TAG（版本 $VERSION）"
+
+  build-desktop:
+    name: 桌面端 ${{ matrix.name }}
+    needs: prepare
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: macOS arm64
+            platform: macos-latest
+            target: aarch64-apple-darwin
+            arch: aarch64
+          - name: macOS x64
+            platform: macos-latest
+            target: x86_64-apple-darwin
+            arch: x64
+          - name: Linux x64
+            platform: ubuntu-24.04
+            target: ''
+            arch: amd64
+          - name: Windows x64
+            platform: windows-latest
+            target: ''
+            arch: x64
+    runs-on: ${{ matrix.platform }}
+    steps:
+      - name: 检出代码
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.prepare.outputs.tag }}
+
+      - name: 安装 pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 12
+
+      - name: 安装 Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+          cache-dependency-path: pnpm-lock.yaml
+
+      - name: 安装 Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.platform == 'macos-latest' && 'aarch64-apple-darwin,x86_64-apple-darwin' || '' }}
+
+      - name: 缓存 Rust
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri -> target
+          key: ${{ matrix.target || 'native' }}
+
+      - name: 安装 Linux 依赖
+        if: matrix.platform == 'ubuntu-24.04'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y pkg-config libclang-dev libxcb1-dev libxrandr-dev \
+            libdbus-1-dev libpipewire-0.3-dev libwayland-dev libegl-dev \
+            libglib2.0-dev libgtk-3-dev libwebkit2gtk-4.1-dev libgbm-dev \
+            libayatana-appindicator3-dev librsvg2-dev patchelf file
+
+      - name: 修复 Windows WiX 依赖
+        if: matrix.platform == 'windows-latest'
+        shell: pwsh
+        run: |
+          Invoke-WebRequest -Uri https://aka.ms/vs/17/release/vc_redist.x64.exe -OutFile vc_redist.x64.exe
+          Start-Process -Wait -FilePath .\vc_redist.x64.exe -ArgumentList "/quiet", "/norestart"
+
+      - name: 安装前端依赖
+        run: pnpm install --frozen-lockfile
+
+      - name: 构建桌面端
+        shell: bash
+        env:
+          VERSION: ${{ needs.prepare.outputs.version }}
+          TARGET: ${{ matrix.target }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          set -euo pipefail
+
+          # 空 secret 会被 Tauri 当作已配置，先移除
+          [ -n "${APPLE_CERTIFICATE:-}" ] || unset APPLE_CERTIFICATE
+          [ -n "${APPLE_CERTIFICATE_PASSWORD:-}" ] || unset APPLE_CERTIFICATE_PASSWORD
+          [ -n "${APPLE_SIGNING_IDENTITY:-}" ] || unset APPLE_SIGNING_IDENTITY
+          [ -n "${APPLE_ID:-}" ] || unset APPLE_ID
+          [ -n "${APPLE_PASSWORD:-}" ] || unset APPLE_PASSWORD
+          [ -n "${APPLE_TEAM_ID:-}" ] || unset APPLE_TEAM_ID
+
+          # 用 release tag 的版本覆盖 tauri.conf.json，安装包版本与 release 保持一致
+          CONFIG="$RUNNER_TEMP/tauri.package.json"
+          if [ -n "${TAURI_SIGNING_PRIVATE_KEY:-}" ]; then
+            printf '{"version":"%s"}' "$VERSION" > "$CONFIG"
+          else
+            # 没有 updater 私钥时关闭更新包产物，否则 tauri build 会因无法签名而失败
+            unset TAURI_SIGNING_PRIVATE_KEY TAURI_SIGNING_PRIVATE_KEY_PASSWORD
+            printf '{"version":"%s","bundle":{"createUpdaterArtifacts":false}}' "$VERSION" > "$CONFIG"
+          fi
+
+          if [ -n "$TARGET" ]; then
+            pnpm tauri build --config "$CONFIG" --target "$TARGET"
+          else
+            pnpm tauri build --config "$CONFIG"
+          fi
+
+      - name: 收集产物
+        shell: bash
+        env:
+          PLATFORM: ${{ matrix.platform }}
+          TARGET: ${{ matrix.target }}
+          ARCH: ${{ matrix.arch }}
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+
+          mkdir -p release-assets
+          BUNDLE="src-tauri/target"
+          if [ -n "$TARGET" ]; then
+            BUNDLE="$BUNDLE/$TARGET"
+          fi
+          BUNDLE="$BUNDLE/release/bundle"
+
+          case "$PLATFORM" in
+            macos-*)
+              for f in "$BUNDLE"/dmg/*.dmg; do
+                cp "$f" release-assets/
+              done
+              # 两个架构的 .app.tar.gz 同名，按架构重命名避免互相覆盖
+              for f in "$BUNDLE"/macos/*.app.tar.gz; do
+                cp "$f" "release-assets/es-client_${ARCH}.app.tar.gz"
+              done
+              for f in "$BUNDLE"/macos/*.app.tar.gz.sig; do
+                cp "$f" "release-assets/es-client_${ARCH}.app.tar.gz.sig"
+              done
+              ;;
+            ubuntu-*)
+              for f in "$BUNDLE"/deb/*.deb "$BUNDLE"/appimage/*.AppImage* "$BUNDLE"/rpm/*.rpm; do
+                cp "$f" release-assets/
+              done
+              ;;
+            windows-*)
+              for f in "$BUNDLE"/msi/*.msi "$BUNDLE"/nsis/*; do
+                cp "$f" release-assets/
+              done
+              ;;
+          esac
+
+          ls -lh release-assets
+
+      - name: 上传到 Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ needs.prepare.outputs.tag }}
+          files: release-assets/*
+          overwrite_files: true
+          fail_on_unmatched_files: true
+          token: ${{ github.token }}
+
+  build-extensions:
+    name: 浏览器扩展
+    needs: prepare
+    runs-on: ubuntu-latest
+    steps:
+      - name: 检出代码
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.prepare.outputs.tag }}
+
+      - name: 安装 pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 12
+
+      - name: 安装 Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+          cache-dependency-path: pnpm-lock.yaml
+
+      - name: 安装前端依赖
+        run: pnpm install --frozen-lockfile
+
+      - name: 构建 Chrome 扩展
+        run: pnpm build:chrome
+
+      - name: 构建 Edge 扩展
+        run: pnpm build:edge
+
+      - name: 打包 zip
+        shell: bash
+        env:
+          VERSION: ${{ needs.prepare.outputs.version }}
+        run: |
+          set -euo pipefail
+
+          mkdir -p release-assets
+          for ext in chrome edge; do
+            (
+              cd "src-$ext"
+              # 压缩包根目录即扩展根目录，可直接加载/上传商店
+              zip -qr "$GITHUB_WORKSPACE/release-assets/es-client_${ext}_${VERSION}.zip" . \
+                -x 'doc/*' -x '*.zip' -x '*.DS_Store' -x '__MACOSX/*' -x '.*'
+            )
+          done
+
+          ls -lh release-assets
+
+      - name: 上传到 Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ needs.prepare.outputs.tag }}
+          files: release-assets/*
+          overwrite_files: true
+          fail_on_unmatched_files: true
+          token: ${{ github.token }}
