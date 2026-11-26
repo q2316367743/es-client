@@ -265,6 +265,11 @@ const providerPresets: Array<{ label: string; baseUrl: string; invitation?: stri
     invitation: 'https://www.orcarouter.ai'
   },
   {
+    label: 'MartLLM',
+    baseUrl: 'https://api.martllm.com/v1',
+    invitation: 'https://martllm.com/?from=es-client'
+  },
+  {
     label: 'Moonshot (月之暗面)',
     baseUrl: 'https://api.moonshot.cn/v1',
     invitation: 'https://platform.kimi.com/?from=es-client'
