@@ -219,6 +219,17 @@ export class SQLParser {
       }
     }
 
+    if (this.peek().type === 'semicolon') {
+      this.consume('semicolon');
+    }
+    if (this.peek().type !== 'EOF') {
+      const token = this.peek();
+      throw new Error(i18n.global.t('core.sql.expected_token', {
+        expected: 'EOF',
+        got: token.type + ` ("${token.value}")`
+      }));
+    }
+
     return { select: selectItems, from, where, orderBy, limit, offset };
   }
 
@@ -370,8 +381,8 @@ export class SQLParser {
 
   private parseLogicalOr(): Condition {
     let left = this.parseLogicalAnd();
-    while (this.peek().type === 'or') {
-      this.consume('or');
+    while (this.isKeyword('OR')) {
+      this.consumeKeyword('OR');
       const right = this.parseLogicalAnd();
       left = { type: 'LogicalOp', op: 'OR', left, right };
     }
@@ -380,8 +391,8 @@ export class SQLParser {
 
   private parseLogicalAnd(): Condition {
     let left = this.parseComparison();
-    while (this.peek().type === 'and') {
-      this.consume('and');
+    while (this.isKeyword('AND')) {
+      this.consumeKeyword('AND');
       const right = this.parseComparison();
       left = { type: 'LogicalOp', op: 'AND', left, right };
     }
