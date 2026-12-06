@@ -109,16 +109,21 @@ export const useIndexStore = defineStore("index", () => {
   const fieldOptionMap = computed<Record<string, Array<Field>>>(() => {
     const result: Record<string, Array<Field>> = {};
     for (const index of indices.value) {
-      const { name, alias, fields } = index;
-      for (const item of [name, ...alias]) {
-        result[item] = [
-          {
-            label: "_id",
-            value: "_id",
-            type: "text"
-          },
-          ...fields
-        ];
+      const {name, alias, fields} = index;
+      // 同一索引的名称与其别名共享同一份字段数组，避免大量别名场景下重复构建数组与元素
+      const options = [
+        {
+          label: "_id",
+          value: "_id",
+          type: "text"
+        },
+        ...fields
+      ];
+      result[name] = options;
+      if (alias) {
+        for (const item of alias) {
+          result[item] = options;
+        }
       }
     }
     return result;

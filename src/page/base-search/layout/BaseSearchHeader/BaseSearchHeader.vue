@@ -9,6 +9,7 @@
         filterable
         creatable
         :options="indexOptions"
+        :scroll="{ type: 'virtual' }"
         :placeholder="$t('module.base_search.index_placeholder')"
       />
       <!-- 搜索 -->
