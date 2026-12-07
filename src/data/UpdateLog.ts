@@ -2,6 +2,29 @@ import { Log, LogItemEnum } from '@/view/Data'
 
 export default [
   {
+    version: '3.2.6',
+    sign: 326,
+    time: '2026-12-07',
+    items: [
+      {
+        label: LogItemEnum.ADD,
+        content: '增强 SQL 查询解析能力，支持更复杂的查询语句'
+      },
+      {
+        label: LogItemEnum.OPTIMIZATION,
+        content: '优化大量索引别名场景下的索引下拉框内存占用',
+        pull: {
+          url: 'https://gitee.com/q2316367743/es-client/pulls/10',
+          name: '@Yuren1231 优化索引下拉框内存占用与 JSON 解析性能'
+        }
+      },
+      {
+        label: LogItemEnum.OPTIMIZATION,
+        content: '优化 JSON 解析性能，降低大响应场景解析耗时'
+      }
+    ]
+  },
+  {
     version: '3.2.4',
     sign: 324,
     time: '2026-06-22',
